@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id                    String     @id @default(cuid()) @db.VarChar(191)
+  email                 String?    @unique @db.VarChar(191)
+  phone                 String?    @unique @db.VarChar(20)
+  billSequence          Int        @default(0)
+  onboardingCompletedAt DateTime?
+  passwordHash          String     @db.VarChar(255)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+  templates             Template[]
+  products              Product[]
+  customers             Customer[]
+  bills                 Bill[]
+  auditLogs             AuditLog[]
+}
+
+enum TemplateLayout {
+  THERMAL_58
+  THERMAL_80
+  A4
+}
+
+model Template {
+  id         String         @id @default(cuid()) @db.VarChar(191)
+  userId     String         @db.VarChar(191)
+  name       String         @db.VarChar(100)
+  shopName   String         @default("My shop") @db.VarChar(191)
+  address    String         @default("Add your shop address") @db.VarChar(500)
+  phone      String?        @db.VarChar(30)
+  gstin      String?        @db.VarChar(15)
+  footerText String         @default("Thank you for your business") @db.VarChar(255)
+  layout     TemplateLayout @default(THERMAL_80)
+  isDefault  Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bills      Bill[]
+
+  @@index([userId])
+}
+
+model Product {
+  id              String   @id @default(cuid()) @db.VarChar(191)
+  userId          String   @db.VarChar(191)
+  name            String   @db.VarChar(191)
+  unitPrice       Decimal  @db.Decimal(10, 2)
+  taxRate         Decimal  @default(0) @db.Decimal(5, 2)
+  defaultQuantity Decimal  @default(1) @db.Decimal(10, 3)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Customer {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  name      String   @db.VarChar(191)
+  phone     String   @db.VarChar(20)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bills     Bill[]
+
+  @@unique([userId, phone])
+}
+
+enum BillPaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  NET_BANKING
+  OTHER
+}
+
+enum BillAuditAction {
+  MARKED_PAID
+  UNMARKED_PAID
+}
+
+model Bill {
+  id            String            @id @default(cuid()) @db.VarChar(191)
+  userId        String            @db.VarChar(191)
+  number        String            @db.VarChar(20)
+  customerId    String?           @db.VarChar(191)
+  customerName  String?           @db.VarChar(191)
+  customerPhone String?           @db.VarChar(20)
+  shopName      String            @db.VarChar(191)
+  address       String            @db.VarChar(500)
+  shopPhone     String?           @db.VarChar(30)
+  shopGstin     String?           @db.VarChar(15)
+  footerText    String            @default("Thank you for your business") @db.VarChar(255)
+  printLayout   TemplateLayout    @default(THERMAL_80)
+  templateId    String            @db.VarChar(191)
+  subtotal      Decimal           @db.Decimal(18, 2)
+  tax           Decimal           @db.Decimal(18, 2)
+  discount      Decimal           @default(0) @db.Decimal(18, 2)
+  total         Decimal           @db.Decimal(18, 2)
+  paymentStatus BillPaymentStatus @default(UNPAID)
+  paidAt        DateTime?
+  paymentMode   PaymentMode?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer      Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  template      Template          @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  lines         BillLine[]
+  auditLogs     AuditLog[]
+
+  @@unique([userId, number])
+  @@index([userId, createdAt])
+  @@index([customerId])
+}
+
+model BillLine {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  billId      String   @db.VarChar(191)
+  productName String   @db.VarChar(191)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  taxRate     Decimal  @db.Decimal(5, 2)
+  quantity    Decimal  @db.Decimal(10, 3)
+  lineTotal   Decimal  @db.Decimal(18, 2)
+  createdAt   DateTime @default(now())
+  bill        Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+}
+
+model AuditLog {
+  id             String            @id @default(cuid()) @db.VarChar(191)
+  userId         String            @db.VarChar(191)
+  billId         String            @db.VarChar(191)
+  action         BillAuditAction
+  previousStatus BillPaymentStatus
+  newStatus      BillPaymentStatus
+  createdAt      DateTime          @default(now())
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill           Bill              @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([userId, billId, createdAt])
+  @@index([billId])
+}
